@@ -8,6 +8,8 @@ import SignIn from './pages/SignIn'
 import SignUp from './pages/SignUp'
 import Verify from './pages/Verify'
 import BecomeAGuru from './pages/BecomeAGuru'
+import GuruRequests from './pages/GuruRequests'
+import AdminRoute from './components/AdminRoute'
 import NotFound from './pages/NotFound'
 
 export default function App() {
@@ -22,6 +24,7 @@ export default function App() {
           <Route path="sign-up" element={<SignUp />} />
           <Route path="verify" element={<Verify />} />
           <Route path="become-a-guru" element={<ProtectedRoute><BecomeAGuru /></ProtectedRoute>} />
+          <Route path="guru-requests" element={<AdminRoute><GuruRequests /></AdminRoute>} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

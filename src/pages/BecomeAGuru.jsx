@@ -37,37 +37,13 @@ export default function BecomeAGuru() {
       return
     }
 
-    if (!idFile) {
-      setError('Please upload a photo of your student ID.')
-      return
-    }
-
     setLoading(true)
-
-    // Upload student ID photo
-    const fileExt = idFile.name.split('.').pop()
-    const filePath = `student-ids/${account.user_id}.${fileExt}`
-
-    const { error: uploadError } = await supabase.storage
-      .from('guru-verifications')
-      .upload(filePath, idFile, { upsert: true })
-
-    if (uploadError) {
-      setLoading(false)
-      setError(uploadError.message)
-      return
-    }
-
-    const { data: urlData } = supabase.storage
-      .from('guru-verifications')
-      .getPublicUrl(filePath)
 
     const { error: insertError } = await supabase.from('gurus').insert({
       account_id: account.id,
       school: session?.user?.user_metadata?.university || '',
       grade,
       subjects: selectedSubjects,
-      id_url: urlData.publicUrl,
     })
 
     setLoading(false)
@@ -167,61 +143,49 @@ export default function BecomeAGuru() {
             ))}
           </div>
 
-
-
           {/* Step 3 */}
           <div className="flex items-center gap-3 mb-6">
             <div className="w-7 h-7 rounded-full bg-navy text-gold font-heading font-bold text-xs flex items-center justify-center shrink-0">3</div>
-            <h2 className="text-navy font-medium">Student ID verification</h2>
+            <h2 className="text-navy font-medium">ID document</h2>
           </div>
 
           <div className="mb-8">
-            <p className="text-gray-400 text-sm mb-4">
-              Upload a clear photo of your student ID. This helps us verify that you're a registered university student. Your ID will only be used for verification and won't be shared.
-            </p>
-
-            <label className="block cursor-pointer">
-              {idPreview ? (
+            {idPreview ? (
+              <div>
+                <p className="text-gray-400 text-xs mb-2">ID preview</p>
                 <div className="relative rounded-xl overflow-hidden border border-gray-100">
-                  <img src={idPreview} alt="Student ID preview" className="w-full h-48 object-cover" />
+                  <img src={idPreview} alt="ID preview" className="w-full h-52 object-cover" />
                   <button
                     type="button"
-                    onClick={(e) => { e.preventDefault(); setIdFile(null); setIdPreview(null) }}
+                    onClick={() => { setIdFile(null); setIdPreview(null) }}
                     className="absolute top-2 right-2 w-7 h-7 rounded-full bg-navy/80 text-white flex items-center justify-center text-xs hover:bg-navy transition-colors"
                   >
                     ✕
                   </button>
                 </div>
-              ) : (
-                <div className="border-2 border-dashed border-gray-200 rounded-xl p-8 text-center hover:border-cobalt/40 transition-colors">
-                  <div className="w-10 h-10 rounded-full bg-offwhite flex items-center justify-center mx-auto mb-3">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" className="w-5 h-5 text-gray-400">
-                      <path fillRule="evenodd" d="M1 8a2 2 0 0 1 2-2h.93a2 2 0 0 0 1.664-.89l.812-1.22A2 2 0 0 1 8.07 3h3.86a2 2 0 0 1 1.664.89l.812 1.22A2 2 0 0 0 16.07 6H17a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8Zm13.5 3a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0ZM10 14a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" clipRule="evenodd" />
-                    </svg>
-                  </div>
-                  <p className="text-navy text-sm font-medium">Click to upload</p>
-                  <p className="text-gray-400 text-xs mt-1">JPG, PNG or PDF — max 5MB</p>
+              </div>
+            ) : (
+              <label className="block cursor-pointer">
+                <div className="border-2 border-dashed border-gray-200 bg-offwhite rounded-xl p-10 text-center hover:border-gold/40 transition-colors">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-8 h-8 text-gold mx-auto mb-3">
+                    <path fillRule="evenodd" d="M11.47 2.47a.75.75 0 0 1 1.06 0l4.5 4.5a.75.75 0 0 1-1.06 1.06l-3.22-3.22V16.5a.75.75 0 0 1-1.5 0V4.81L8.03 8.03a.75.75 0 0 1-1.06-1.06l4.5-4.5Z" clipRule="evenodd" />
+                    <path fillRule="evenodd" d="M3 17.25a.75.75 0 0 1 .75.75v2.25c0 .414.336.75.75.75h13.5a.75.75 0 0 0 .75-.75V18a.75.75 0 0 1 1.5 0v2.25A2.25 2.25 0 0 1 18 22.5H6a2.25 2.25 0 0 1-2.25-2.25V18a.75.75 0 0 1 .75-.75Z" clipRule="evenodd" />
+                  </svg>
+                  <p className="text-navy text-sm font-medium">Click to upload your ID document</p>
                 </div>
-              )}
-              <input
-                type="file"
-                accept="image/*,.pdf"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0]
-                  if (file) {
-                    setIdFile(file)
-                    if (file.type.startsWith('image/')) {
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    if (file) {
+                      setIdFile(file)
                       setIdPreview(URL.createObjectURL(file))
-                    } else {
-                      setIdPreview(null)
                     }
-                  }
-                }}
-              />
-            </label>
-            {idFile && !idPreview && (
-              <p className="text-navy text-sm mt-2">{idFile.name}</p>
+                  }}
+                />
+              </label>
             )}
           </div>
 

@@ -27,6 +27,16 @@ export default function Navbar() {
         >
           Gurus
         </NavLink>
+        {account?.is_admin && (
+          <NavLink
+            to="/guru-requests"
+            className={({ isActive }) =>
+              `text-champagne hover:text-gold transition-colors ${isActive ? 'border-b-2 border-cobalt pb-0.5' : ''}`
+            }
+          >
+            Requests
+          </NavLink>
+        )}
         <NavLink
           to="/profile"
           onClick={handleProfileClick}
