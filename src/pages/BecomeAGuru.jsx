@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import heic2any from 'heic2any'
 import { useAuth } from '../lib/AuthContext'
 import { supabase } from '../lib/supabase'
 
@@ -16,7 +17,8 @@ export default function BecomeAGuru() {
   const [grade, setGrade] = useState('')
   const [selectedSubjects, setSelectedSubjects] = useState([])
   const [idFile, setIdFile] = useState(null)
-  const [idPreview, setIdPreview] = useState(null)
+  const [idFileName, setIdFileName] = useState('')
+  const [converting, setConverting] = useState(false)
   const [showGradeModal, setShowGradeModal] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
@@ -39,17 +41,33 @@ export default function BecomeAGuru() {
 
     setLoading(true)
 
-    const { error: insertError } = await supabase.from('gurus').insert({
+    let idDocumentPath = null
+    if (idFile) {
+      const path = `${account.id}/${idFileName}`
+      const { error: uploadError } = await supabase.storage
+        .from('guru-verifications')
+        .upload(path, idFile, { upsert: true })
+
+      if (uploadError) {
+        setLoading(false)
+        setError(`Could not upload ID document: ${uploadError.message}`)
+        return
+      }
+      idDocumentPath = path
+    }
+
+    const { error: upsertError } = await supabase.from('gurus').upsert({
       account_id: account.id,
       school: session?.user?.user_metadata?.university || '',
       grade,
       subjects: selectedSubjects,
-    })
+      id_url: idDocumentPath,
+    }, { onConflict: 'account_id' })
 
     setLoading(false)
 
-    if (insertError) {
-      setError(insertError.message)
+    if (upsertError) {
+      setError(upsertError.message)
       return
     }
 
@@ -150,38 +168,75 @@ export default function BecomeAGuru() {
           </div>
 
           <div className="mb-8">
-            {idPreview ? (
-              <div>
-                <p className="text-gray-400 text-xs mb-2">ID preview</p>
-                <div className="relative rounded-xl overflow-hidden border border-gray-100">
-                  <img src={idPreview} alt="ID preview" className="w-full h-52 object-cover" />
-                  <button
-                    type="button"
-                    onClick={() => { setIdFile(null); setIdPreview(null) }}
-                    className="absolute top-2 right-2 w-7 h-7 rounded-full bg-navy/80 text-white flex items-center justify-center text-xs hover:bg-navy transition-colors"
-                  >
-                    ✕
-                  </button>
+            {idFile ? (
+              <div className="flex items-center justify-between rounded-xl border border-gray-100 bg-offwhite px-4 py-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5 text-gold shrink-0">
+                    <path fillRule="evenodd" d="M2.25 12c0-5.385 4.365-9.75 9.75-9.75s9.75 4.365 9.75 9.75-4.365 9.75-9.75 9.75S2.25 17.385 2.25 12Zm13.36-1.814a.75.75 0 1 0-1.22-.872l-3.236 4.53L9.53 12.22a.75.75 0 0 0-1.06 1.06l2.25 2.25a.75.75 0 0 0 1.14-.094l3.75-5.25Z" clipRule="evenodd" />
+                  </svg>
+                  <p className="text-navy text-sm truncate">{idFileName || 'ID document uploaded'}</p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => { setIdFile(null); setIdFileName('') }}
+                  className="ml-3 w-7 h-7 rounded-full bg-navy/80 text-white flex items-center justify-center text-xs hover:bg-navy transition-colors shrink-0"
+                >
+                  ✕
+                </button>
               </div>
             ) : (
-              <label className="block cursor-pointer">
+              <label className={`block ${converting ? 'cursor-wait' : 'cursor-pointer'}`}>
                 <div className="border-2 border-dashed border-gray-200 bg-offwhite rounded-xl p-10 text-center hover:border-gold/40 transition-colors">
-                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-8 h-8 text-gold mx-auto mb-3">
-                    <path fillRule="evenodd" d="M11.47 2.47a.75.75 0 0 1 1.06 0l4.5 4.5a.75.75 0 0 1-1.06 1.06l-3.22-3.22V16.5a.75.75 0 0 1-1.5 0V4.81L8.03 8.03a.75.75 0 0 1-1.06-1.06l4.5-4.5Z" clipRule="evenodd" />
-                    <path fillRule="evenodd" d="M3 17.25a.75.75 0 0 1 .75.75v2.25c0 .414.336.75.75.75h13.5a.75.75 0 0 0 .75-.75V18a.75.75 0 0 1 1.5 0v2.25A2.25 2.25 0 0 1 18 22.5H6a2.25 2.25 0 0 1-2.25-2.25V18a.75.75 0 0 1 .75-.75Z" clipRule="evenodd" />
-                  </svg>
-                  <p className="text-navy text-sm font-medium">Click to upload your ID document</p>
+                  {converting ? (
+                    <>
+                      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" className="w-8 h-8 text-gold mx-auto mb-3 animate-spin">
+                        <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" className="opacity-25" />
+                        <path fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" className="opacity-75" />
+                      </svg>
+                      <p className="text-navy text-sm font-medium">Converting image…</p>
+                    </>
+                  ) : (
+                    <>
+                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-8 h-8 text-gold mx-auto mb-3">
+                        <path fillRule="evenodd" d="M11.47 2.47a.75.75 0 0 1 1.06 0l4.5 4.5a.75.75 0 0 1-1.06 1.06l-3.22-3.22V16.5a.75.75 0 0 1-1.5 0V4.81L8.03 8.03a.75.75 0 0 1-1.06-1.06l4.5-4.5Z" clipRule="evenodd" />
+                        <path fillRule="evenodd" d="M3 17.25a.75.75 0 0 1 .75.75v2.25c0 .414.336.75.75.75h13.5a.75.75 0 0 0 .75-.75V18a.75.75 0 0 1 1.5 0v2.25A2.25 2.25 0 0 1 18 22.5H6a2.25 2.25 0 0 1-2.25-2.25V18a.75.75 0 0 1 .75-.75Z" clipRule="evenodd" />
+                      </svg>
+                      <p className="text-navy text-sm font-medium">Click to upload your ID document</p>
+                    </>
+                  )}
                 </div>
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/*,.heic,.heif"
                   className="hidden"
-                  onChange={(e) => {
+                  disabled={converting}
+                  onChange={async (e) => {
                     const file = e.target.files?.[0]
-                    if (file) {
+                    if (!file) return
+
+                    const name = file.name?.toLowerCase() || ''
+                    const isHeic =
+                      file.type === 'image/heic' ||
+                      file.type === 'image/heif' ||
+                      name.endsWith('.heic') ||
+                      name.endsWith('.heif')
+
+                    if (isHeic) {
+                      setConverting(true)
+                      try {
+                        const converted = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.9 })
+                        const jpegBlob = Array.isArray(converted) ? converted[0] : converted
+                        setIdFile(jpegBlob)
+                        setIdFileName(file.name.replace(/\.(heic|heif)$/i, '.jpg'))
+                      } catch (err) {
+                        console.error('HEIC conversion failed', err)
+                        setError(`Could not read that image: ${err?.message || err}`)
+                      } finally {
+                        setConverting(false)
+                      }
+                    } else {
                       setIdFile(file)
-                      setIdPreview(URL.createObjectURL(file))
+                      setIdFileName(file.name)
                     }
                   }}
                 />
